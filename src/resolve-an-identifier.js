@@ -4,137 +4,16 @@ import { argValue } from "@red-cup-engineering/parse-javascript-argv-service";
  * @skill resolving-an-identifier
  * @verb-phrase resolving an identifier
  * @closure-kind process
- * @description Resolves an identifier — a bare kebab slug or an emsenn/<kind>/<slug> namespaced string — to the pool(s) that could hold it and the file(s) actually assigned there, under one documented resolution law that names its two legitimate strategies rather than picking a winner and breaking the other. Exports resolveIdentifier (and its parts) as a module for siblings to import, and serves the identical resolution as a CLI. Use wherever an instrument currently re-derives "where does this id seat" by hand instead of asking the one place that answers it.
+ * @description Resolve a slug or emsenn/<kind>/<slug> from a package or an explicit global root.
  *
- * @precondition ref is a non-empty string, either kebab-case or emsenn/<kind>/<slug>
- * @precondition a kind is available, either parsed from ref or given explicitly
- * @precondition strategy, when given, is nearest or global
- * @postcondition the same (ref, kind, from, root, strategy) always resolves to the same pools and seats — resolution is a pure function of its inputs and the filesystem, never of which instrument asked
- * @postcondition nearest resolution walks UP from the asking point and never reads below the unit it lands on
- * @postcondition global resolution walks DOWN from root and never shadows one venture's seat with another's
- * @witness the parsed kind and slug, the strategy used, every pool it looked in, and every seat it found
- * @witness on refusal, which precondition was unmet
- *
- * ## The disagreement this module ends, by naming it rather than erasing it
- *
- * Before this module, three instruments independently converged on ONE answer
- * to "where do MY records for kind K live": write-an-office.js's
- * findUnitRoot+poolsOf, report-an-anomaly.js's findUnit+anomalyPool, and
- * raise-an-idea.js's findUnitRoot+ideasPool all walk UP from the asking point
- * to the nearest ancestor carrying content/ or lib/management/, then read
- * content/<kind> if it exists, else lib/management/<kind>. Three instruments
- * arriving at the identical rule without coordinating is strong evidence it
- * is the right default, so it is this module's NEAREST strategy and its
- * default.
- *
- * Two other instruments — dispatch-a-task.js's officeSeats and
- * list-open-obligations.js's officeSeats — walk DOWN from the repo root,
- * collecting every offices/ directory in the whole tree that holds the id.
- * This is not the same question with a different answer; it is a genuinely
- * different question. write-an-office.js's own header says why nearest
- * cannot answer it: "executive-assistant names the 561 Group's office inside
- * the 561 Group and emsenn's inside emsenn's tree" — office ids intentionally
- * repeat across ventures, and "does an office of this id exist ANYWHERE, so a
- * dispatch to it is not a dispatch to nobody" has to search the whole tree,
- * not shadow one venture's seat with the nearest one. That is this module's
- * GLOBAL strategy, preserved as an explicit, named, opt-in mode rather than
- * silently dropped to make the two camps look like one.
- *
- * The anomalies naming this conflict —
- * office-resolution-disagrees-across-instruments and
- * write-a-term-and-write-a-schema-resolve-pools-by-different-strategies —
- * are retired not by declaring one strategy wrong, but by giving both a
- * single, shared, tested implementation, so a future disagreement is a merge
- * conflict in one file instead of five files quietly drifting apart.
- *
- * A third case, decision-records-pool-split-across-two-seats, is neither of
- * the above: content/decision-records and lib/management/decision-records
- * are BOTH simultaneously live inside one unit (emsenn), and neither may
- * shadow the other the way legacy pools ordinarily do — supersede-a-task.js's
- * DECISION_POOLS already scans both, every call. This module carries that as
- * multiSeat: true, a per-kind override on the NEAREST strategy that scans
- * and merges content/<kind> and lib/management/<kind> instead of the first
- * shadowing the second. It is not a third strategy; it is a documented
- * exception inside the first one, on the one kind that currently needs it.
- *
- * ## What resolution answers, and what it refuses to answer
- *
- * This module answers "which pool(s), and which assigned file(s), for this
- * id" — nothing about whether the record found there is well-formed (that is
- * reading-a-schema.js's job) and nothing about which of several ties should
- * win when a caller needs ONE answer (that is write-an-office.js's own
- * resolveFrom, scoped to its own reciprocal-edge bookkeeping and left there
- * rather than folded in here, because "nearest by shared path prefix among
- * globally-collected candidates" is a third question again — disambiguating
- * among ties the referrer's own position, not resolving an id at all).
- *
- * ## Run it
- *
- * ```sh
- * node .../resolve-an-identifier.js office --kind offices --global --root <repo>
- * node .../resolve-an-identifier.js emsenn/idea/adopt-public-standard-protocols --from <dir>
- * node .../resolve-an-identifier.js decision-records-pool-split-across-two-seats --kind decision-records --multi-seat --from <dir>
- * ```
- *
- * As a module:
- *
- * ```js
- * import { resolveIdentifier } from ".../resolve-an-identifier.js";
- * const hit = resolveIdentifier("executive-assistant", { kind: "offices", strategy: "global", root });
- * ```
- *
- * Output is JSON. `--from` (default: the caller's working directory) is
- * where nearest resolution starts; `--root` (default: the caller's working
- * directory) is where global resolution starts. Neither is ever guessed from
- * `git rev-parse` — a node may be a submodule, so the enclosing git toplevel
- * says nothing about where a UNIT's own pools are.
- *
- * ## What it refuses, and why that is the skill
- *
- * - **An empty or non-string ref** — refused. Nothing to resolve.
- * - **A bare slug with no --kind, and no emsenn/<kind>/<slug> to parse one
- *   from** — refused. A slug alone does not say which pool it lives in;
- *   guessing would be a second, worse answer to the exact question this
- *   module exists to give one answer to.
- * - **A strategy that is neither nearest nor global** — refused, named.
- *
- * It does NOT refuse an id that resolves to nothing — that is a normal,
- * witnessed outcome (`seats: []`), not an error; the caller decides whether
- * an unassigned id is fine (checking existence) or fatal (dereferencing it).
- *
- * ## When NOT to use
- *
- * - Not for validating a record's shape once resolved — reading-a-schema.js.
- * - Not for disambiguating a true tie by the referrer's own position —
- *   write-an-office.js's resolveFrom remains that instrument's own, narrower
- *   concern.
- * - Not for finding a SIBLING SCRIPT (read-a-schema.js, make-a-task.js) —
- *   that is a different resolution question again (a skill projected into a
- *   node vs. a pool record assigned in one), answered by each script's own
- *   findSkill/sibling helper, which this module does not attempt to absorb.
+ * Use dataDir and readDataPool for records stored in JSON files or daily logs.
+ * Use resolveIdentifier for content files. The nearest strategy searches a
+ * single package. Global resolution reports every matching file below root.
  */
-
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { dataKindDirectory } from "@red-cup-engineering/eavt-engineering-services-section/data-artifact-address";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-
-// Kinds whose pool is presently split across two SIMULTANEOUSLY live seats
-// within one unit, per decision-records-pool-split-across-two-seats — never
-// silently grown; a kind joins this set only when an anomaly names it, the
-// same way decision-records was named before this module existed.
-const MULTI_SEAT_KINDS = new Set(["decision-records"]);
-
-// Kinds whose instances are write-once or append-only — a log, never a
-// record amended in place — per the Chairperson's content/data/lib rule
-// (idea lib-is-class-content-is-mutable-instance-data-is-write-once-instance):
-// lib/ holds classes; content/ holds instances iteratively amended in place
-// (offices, duties, works, glossary terms, documents, references); data/
-// holds instances written once and read forever, or only ever appended to.
-// Never silently grown; a kind joins this set on the same authority
-// MULTI_SEAT_KINDS does — a named decision, not a convenient default.
 const DATA_KINDS = new Set([
   "tasks", "dispatches", "work-items", "anomalies", "ideas",
   "decision-records", "requirement-events", "requirements", "movements", "books",
@@ -149,20 +28,11 @@ const NAMESPACED = /^emsenn\/([a-z0-9-]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/u;
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".claude", "dist", "build", "archive", "_archive", "triage", "preservation", "fixtures"]);
 
-/**
- * Parse a bare slug or an emsenn/<kind>/<slug> string into {kind, slug}.
- *
- * An explicit defaultKind (a caller's --kind) always wins over a namespaced
- * ref's own kind segment, never merely fills a gap. This is not a preference
- * for convenience: the namespaced convention names a TERM's grammatical
- * kind, singular (emsenn/idea/x, emsenn/requirement/x), which is routinely a
- * different STRING from the pool directory that actually holds the record,
- * plural (content/ideas, content/requirements) — a mismatch already present
- * throughout the pool before this module existed (raise-an-idea.js writes
- * exactly this ref shape). A caller that knows the pool name is always more
- * authoritative than singular/plural guessed from the ref's own words.
- */
+// An explicit kind names the pool even when the reference uses a singular noun.
 export function parseRef(ref, defaultKind) {
+  if (defaultKind != null && (typeof defaultKind !== "string" || !KEBAB.test(defaultKind))) {
+    return { error: "kind must be a kebab-case pool name" };
+  }
   if (typeof ref !== "string" || !ref.trim()) {
     return { error: "ref is empty or not a string — nothing to resolve" };
   }
@@ -177,14 +47,7 @@ export function parseRef(ref, defaultKind) {
   return { kind: defaultKind, slug: ref };
 }
 
-// ── nearest: walk UP to the nearest unit boundary ───────────────────────────
-// The rule write-an-office.js's findUnitRoot, report-an-anomaly.js's
-// findUnit, and raise-an-idea.js's findUnitRoot already independently agree
-// on: the nearest ancestor carrying content/ (the current class/instance
-// convention) or lib/management/ (the convention a not-yet-migrated unit
-// still carries) IS the unit. Nearest wins; only where the walk from the
-// asking point finds nothing does it retry once from this module's own file
-// location, so a bare invocation run from above every unit still resolves.
+// The first package manifest on the way up marks the caller's unit.
 export function findUnit(from) {
   let d = resolvePath(from);
   for (;;) {
@@ -195,17 +58,6 @@ export function findUnit(from) {
   }
 }
 
-function resolveUnit(from) {
-  return findUnit(from) ?? findUnit(HERE);
-}
-
-// The pool(s) for a kind, AT ONE UNIT. Ordinarily content/<kind> shadows
-// legacy lib/management/<kind> exactly as poolsOf() does in
-// write-an-office.js and raise-an-idea.js's decisionPools()/ideasPool() do
-// for the single-seat case. multiSeat scans and returns BOTH when both
-// exist, nearer (content/) first — the exception decision-records needs,
-// carried the same way supersede-a-task.js's DECISION_POOLS array already
-// carries it.
 export function poolsFor(kind, unit, { multiSeat = false } = {}) {
   if (!unit) return [];
   const content = join(unit, "content", kind);
@@ -214,13 +66,7 @@ export function poolsFor(kind, unit, { multiSeat = false } = {}) {
   return [];
 }
 
-// A slug's candidate file shapes within one pool directory. <slug>.json is
-// the normative instance form; the rest are legacy shapes still discovered
-// so a foreign or not-yet-normalized pool resolves — the identical list
-// dispatch-a-task.js's officeSeats, report-an-anomaly.js's officeSeats, and
-// list-open-obligations.js's officeSeats each hardcoded separately. Exported
-// so a caller that already has a pool directory in hand (rather than a
-// kind + asking point) does not have to re-list the shapes to check it.
+// Prefer JSON, then accept the older schema and Markdown paths.
 export function seatForms(pool, slug) {
   return [
     join(pool, `${slug}.json`),
@@ -230,28 +76,7 @@ export function seatForms(pool, slug) {
   ].filter(existsSync);
 }
 
-// ── data: write-once/append-only kinds, filed by kind under data/<tier> ────
-// The settled data-pool shape is a log: every record a day produced for a kind
-// lands as one line in that day's <YYYY>-<MM>-<DD>-<node>-<kind>.jsonl, filed
-// in the kind's own directory with no year/month/day directories above it. Some live
-// pools still contain pre-settlement one-file JSON records; reads replay both
-// shapes while all new writes use the log. A log has no "nearest", only "all
-// of it", so these are kept as their own named functions rather than forced through
-// poolsFor/seatForms, which assume one file per slug.
-//
-// Every function below takes `base` — the kind's own data directory,
-// e.g. dataDir(unit, kind) for the ordinary case, or a caller's own
-// literal override directory (the same shape a --pool flag already gives
-// content-pool callers) — never a unit that it re-derives a kind pool from
-// a second time. `kind` is carried alongside base only because it is also
-// the day-file's own name suffix.
-
-// The settled convention retires bare data/<kind> in favor of the data tiers —
-// data/logs, data/ledgers, data/state, data/records — with each kind seating
-// under one of them, in the tier's own `<kind>-<suffix>` directory (the
-// eavt-engineering-services-section address law names it; this table only names the tier). A kind not yet named here (e.g.
-// movements, books) has no settled bucket and is left bare until an anomaly
-// or decision names where it seats — never silently guessed.
+// EAVT supplies the directory names for these tiers. Unmapped kinds use data/<kind>.
 const DATA_KIND_BUCKETS = {
   tasks: "state",
   dispatches: "state",
@@ -282,11 +107,7 @@ export function recordDate(record) {
 }
 
 function dayFileFor(base, kind, dateStr) {
-  // Walked up to the nearest package.json rather than a fixed two-level
-  // dirname: DATA_KIND_BUCKETS nests a bucketed kind's base three levels
-  // under the node root (data/<tier>/<kind>-<suffix>) instead of two
-  // (data/<kind>), and a fixed-depth guess silently missed the manifest and
-  // fell back to the generic "node" name for every bucketed kind.
+  // Derive the log name from the package, regardless of the data directory depth.
   const nodeRoot = findUnit(base) ?? dirname(dirname(base));
   let node = "node";
   try {
@@ -302,6 +123,10 @@ export function dataDayFile(base, kind, dateStr) {
   return dayFileFor(base, kind, dateStr);
 }
 
+function byDay(a, b) {
+  return basename(a).slice(0, 10).localeCompare(basename(b).slice(0, 10));
+}
+
 // Every day-file a data pool currently holds, oldest first. A pool written
 // before the tiers were filed by kind keeps its day-files under year/month/day
 // directories; the walk reads them there until they are migrated.
@@ -315,7 +140,7 @@ export function listDataDayFiles(base, kind) {
       else if (entry.isFile() && entry.name.endsWith(`-${kind}.jsonl`)) files.push(child);
     }
   })(base);
-  return files.sort();
+  return files.sort(byDay);
 }
 
 // One-file JSON records predate the day-log convention but are still live in
@@ -335,6 +160,17 @@ export function listLegacyDataRecordFiles(base) {
   return files.sort();
 }
 
+// The older resolver wrote to unsuffixed directories. Read both generations
+// only when the caller names the canonical pool. Explicit paths stay isolated.
+function readablePools(base, kind) {
+  const tier = DATA_KIND_BUCKETS[kind];
+  if (!tier) return [base];
+  const unit = dirname(dirname(dirname(base)));
+  if (resolvePath(dataDir(unit, kind)) !== resolvePath(base)) return [base];
+  const legacy = tier === "log" ? join(unit, "data", "journals", kind) : join(dirname(base), kind);
+  return existsSync(legacy) ? [legacy, base] : [base];
+}
+
 // Every record a data pool currently holds across legacy JSON and day logs,
 // each carrying the file and 1-indexed line it came from — a caller naming where a record lives (an
 // anomaly, a --verify failure) has that without re-deriving it.
@@ -342,7 +178,8 @@ export function readDataPool(base, kind) {
   const records = [];
   // Legacy records are replayed first.  A later append-log snapshot of the
   // same id therefore remains the authoritative last observation.
-  for (const file of listLegacyDataRecordFiles(base)) {
+  const pools = readablePools(base, kind);
+  for (const file of pools.flatMap(listLegacyDataRecordFiles)) {
     let record;
     try {
       record = JSON.parse(readFileSync(file, "utf8"));
@@ -351,7 +188,10 @@ export function readDataPool(base, kind) {
     }
     records.push({ file, line: 1, record });
   }
-  for (const file of listDataDayFiles(base, kind)) {
+  const logs = pools.flatMap((pool) => listDataDayFiles(pool, kind));
+  // Dates lead each filename. Nested legacy paths must not outrank newer flat files.
+  if (pools.length > 1) logs.sort(byDay);
+  for (const file of logs) {
     const lines = readFileSync(file, "utf8").split("\n");
     lines.forEach((line, i) => {
       if (!line.trim()) return;
@@ -379,35 +219,20 @@ export function appendDataRecord(base, kind, record, { date } = {}) {
   return { file, date: dateStr };
 }
 
-// Find one record in a data pool by its own id field — the LAST matching
-// line, not the first. Most data kinds enforce one write per id outright
-// (their own writer refuses a second), so this is a no-op for them; a kind
-// that legitimately amends by appending a fresh full snapshot under the
-// same id (requirements: tier decided, realized-by grown) relies on this to
-// mean "latest wins", the same replay rule any append log uses. Kinds
-// without a stable id (requirement-events name a requirement + kind, not
-// an id of their own) are read wholesale via readDataPool and filtered by
-// the caller instead — this is for the common id-addressed case.
+// A later snapshot of an ID supersedes its earlier records.
 export function findDataRecord(base, kind, id) {
   const matches = readDataPool(base, kind).filter((r) => r.record?.id === id);
   return matches.length ? matches[matches.length - 1] : null;
 }
 
 function resolveNearest(kind, slug, { from, multiSeat } = {}) {
-  const unit = resolveUnit(from ?? process.cwd());
+  const unit = findUnit(from ?? process.cwd());
   const pools = poolsFor(kind, unit, { multiSeat });
   const seats = pools.flatMap((pool) => seatForms(pool, slug));
   return { unit, pools, seats };
 }
 
-// ── global: walk DOWN collecting every seat tree-wide ───────────────────────
-// The rule dispatch-a-task.js's officeSeats and list-open-obligations.js's
-// officeSeats already agree on for office resolution: recurse from root over
-// every non-skipped directory, and any directory literally named <kind>
-// holding a matching file is a seat — deliberately not shadowed by nearness,
-// because two ventures legitimately seat the same id (write-an-office.js's
-// own commentary: "executive-assistant names the 561 Group's office inside
-// the 561 Group and emsenn's inside emsenn's tree").
+// Global lookup collects every matching directory below the explicit root.
 export function findGlobalPools(kind, root) {
   const found = [];
   (function walk(dir) {
@@ -484,14 +309,13 @@ function printUsage() {
     [
       "Usage:",
       "  node resolve-an-identifier.js <ref> [--kind K] [--from DIR] [--root DIR]",
-      "                                 [--global] [--multi-seat] [--help]",
+      "                                 [--global] [--help]",
       "",
       "  <ref>       a bare kebab slug (needs --kind) or emsenn/<kind>/<slug>",
       "  --kind      the pool name (e.g. offices, ideas, decision-records)",
       "  --from      asking point for nearest resolution (default: cwd)",
       "  --root      root for global resolution (default: cwd)",
       "  --global    use the global (walk-down, tree-wide) strategy instead of nearest",
-      "  --multi-seat  force scanning content/<kind> and lib/management/<kind> both",
       "",
       "Output is JSON: { ok, kind, slug, strategy, pools, seats, seat }.",
     ].join("\n") + "\n",
@@ -509,7 +333,7 @@ function relativizeAll(result, from) {
   };
 }
 
-export function main() {
+export function main(lookup = resolveIdentifier) {
   if (process.argv.includes("--help")) { printUsage(); return; }
   const ref = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : undefined;
   if (!ref) { printUsage(); out({ ok: false, error: "no ref given" }, 1); }
@@ -525,9 +349,9 @@ export function main() {
     multiSeat: process.argv.includes("--multi-seat"),
   };
 
-  const result = resolveIdentifier(ref, opts);
+  const result = lookup(ref, opts);
   if (!result.ok) out(result, 1);
   out(relativizeAll(result, global ? root : from));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (import.meta.main) main();
