@@ -117,7 +117,7 @@ import { argValue } from "@red-cup-engineering/parse-javascript-argv-service";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dataKindDirectory } from "@red-cup-engineering/eavt-services-section/data-artifact-address";
+import { dataKindDirectory } from "@red-cup-engineering/eavt-engineering-services-section/data-artifact-address";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
